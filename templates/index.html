@@ -1,0 +1,927 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>ESP32 Sensor Dashboard - NIRA</title>
+
+  <script src="https://cdn.plot.ly/plotly-3.1.0.min.js"></script>
+
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet">
+
+  <style>
+    :root{
+      --bg: #f6f8fb;
+      --panel: #ffffff;
+      --muted: #6b7280;
+      --text: #0f1724;
+      --accent: #0563ff;
+      --accent-2: #00bfa6;
+      --glass-border: rgba(15,23,36,0.06);
+      --card-radius: 12px;
+      --shadow: 0 8px 30px rgba(15,23,36,0.06);
+      --glass: rgba(255,255,255,0.6);
+      --dot-online: #10b981;
+      --dot-offline: #ef4444;
+      --btn-bg: linear-gradient(135deg, var(--accent), #6b8bff);
+      --trans-ease: cubic-bezier(.2,.9,.25,1);
+    }
+
+    [data-theme="dark"]{
+      --bg: linear-gradient(180deg,#061026 0%, #07101a 60%);
+      --panel: rgba(10,16,24,0.85);
+      --muted: #98a0b3;
+      --text: #e6eef5;
+      --accent: #00C2FF;
+      --accent-2: #9B5CFF;
+      --glass-border: rgba(255,255,255,0.03);
+      --card-radius: 14px;
+      --shadow: 0 8px 30px rgba(2,6,23,0.6);
+      --glass: rgba(255,255,255,0.03);
+      --dot-online: #54e09b;
+      --dot-offline: #ff7b7b;
+      --btn-bg: linear-gradient(135deg, var(--accent), var(--accent-2));
+      --trans-ease: cubic-bezier(.2,.9,.25,1);
+    }
+
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{
+      margin:0;
+      font-family:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,Arial;
+      background:var(--bg);
+      color:var(--text);
+      -webkit-font-smoothing:antialiased;
+      -moz-osx-font-smoothing:grayscale;
+      padding:28px;
+      display:flex;
+      justify-content:center;
+      align-items:flex-start;
+      min-height:100vh;
+    }
+
+    .dashboard{
+      width:100%;
+      max-width:1150px;
+      background:linear-gradient(180deg, rgba(255,255,255,0.88), rgba(255,255,255,0.95));
+      border-radius:14px;
+      padding:18px;
+      box-shadow:var(--shadow);
+      border: 1px solid var(--glass-border);
+      transition:all 300ms var(--trans-ease);
+      overflow:hidden;
+    }
+    [data-theme="dark"] .dashboard{
+      background: linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));
+    }
+
+    .dash-head{
+      display:flex;
+      gap:16px;
+      align-items:center;
+      justify-content:space-between;
+      margin-bottom:12px;
+    }
+    .brand{
+      display:flex;
+      gap:12px;
+      align-items:center;
+      min-width: 0;
+    }
+
+    .logo {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 48px;
+      height: 48px;
+      border-radius: 12px;
+      background: var(--panel);
+      box-shadow: 0 8px 28px rgba(6, 18, 60, 0.08);
+      flex: 0 0 48px;
+      overflow: hidden;
+      border: 1px solid var(--glass-border);
+    }
+
+    .logo img.logo-img{
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      padding: 6px;
+    }
+
+    .logo-fallback {
+      color:white;
+      font-weight:700;
+      font-size:18px;
+      display:none;
+    }
+
+    .brand h1{ margin:0; font-size:1.05rem; letter-spacing:0.1px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .brand p{ margin:0; color:var(--muted); font-size:0.82rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:420px; }
+
+    .status-row{ display:flex; gap:12px; align-items:center; }
+
+    .status-pill{
+      display:inline-flex; gap:10px; align-items:center; padding:8px 12px;
+      border-radius:999px; background:var(--panel); border:1px solid var(--glass-border);
+      font-size:0.9rem; color:var(--muted); min-width:120px; justify-content:center;
+      box-shadow: 0 6px 20px rgba(13,17,22,0.02);
+      transition:transform 160ms var(--trans-ease), box-shadow 160ms var(--trans-ease);
+    }
+    .status-pill:hover{ transform:translateY(-4px) }
+    .status-dot{ width:10px; height:10px; border-radius:50%; background:var(--dot-online); box-shadow: 0 6px 18px rgba(0,0,0,0.08) }
+
+    .control-row{ display:flex; gap:10px; align-items:center; }
+
+    .small-btn{
+      background:transparent; border:1px solid var(--glass-border); color:var(--muted);
+      padding:8px 12px; border-radius:10px; cursor:pointer; font-size:0.88rem;
+      transition:all 160ms var(--trans-ease);
+    }
+    .small-btn:hover{ transform:translateY(-3px); color:var(--text); box-shadow: 0 10px 30px rgba(6,10,20,0.05); }
+
+    .icon-btn{
+      border:none; background:transparent; cursor:pointer; padding:8px; border-radius:8px;
+      display:inline-grid; place-items:center;
+    }
+    .icon-btn:hover{ background:rgba(0,0,0,0.04) }
+
+    .grid{
+      display:grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap:14px; margin-top:14px;
+    }
+    @media (max-width:880px){ .grid{ grid-template-columns: 1fr } }
+
+    .sensor-card{
+      background:var(--panel); border-radius:12px; padding:14px; border:1px solid var(--glass-border);
+      display:flex; gap:12px; align-items:center; transition:transform 200ms var(--trans-ease), box-shadow 200ms var(--trans-ease);
+    }
+    .sensor-card:hover{ transform:translateY(-6px); box-shadow: 0 18px 40px rgba(12,15,30,0.06) }
+
+    .sensor-icon{
+      width:58px; height:58px; min-width:58px; border-radius:10px;
+      display:flex; align-items:center; justify-content:center; color:var(--accent); font-weight:700;
+      font-size:18px; background: linear-gradient(180deg, rgba(0,0,0,0.02), rgba(0,0,0,0.01));
+      border:1px solid var(--glass-border);
+    }
+
+    .sensor-meta{ flex:1; display:flex; flex-direction:column; gap:6px; }
+    .sensor-meta .label{ font-size:0.9rem; color:var(--muted); margin:0; }
+    .sensor-value{ font-size:1.22rem; font-weight:700; color:var(--text); }
+    .sensor-small{ font-size:0.78rem; color:var(--muted); }
+
+    .charts{ margin-top:18px; display:grid; grid-template-columns: 1fr; gap:14px; }
+    @media (min-width:1000px){
+      .charts{ grid-template-columns: 1fr 1fr; }
+      .chart--big{ grid-column: span 2; }
+    }
+
+    .chart-card{ background:var(--panel); border-radius:12px; padding:12px; border:1px solid var(--glass-border); min-height:260px; box-shadow: 0 10px 30px rgba(8,12,20,0.04); display:flex; flex-direction:column; }
+    .chart-head{ display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:6px; }
+    .chart-title{ font-size:0.95rem; color:var(--muted); } .chart-sub{ font-size:0.8rem; color:var(--muted); }
+
+    .footer{ margin-top:14px; display:flex; gap:16px; align-items:center; justify-content:flex-end; color:var(--muted); font-size:0.9rem; }
+
+    .modal-backdrop{ position:fixed; inset:0; background:rgba(0,0,0,0.25); display:none; align-items:center; justify-content:center; z-index:60; }
+    .modal{ width:420px; max-width:92%; background:var(--panel); border-radius:12px; padding:18px; border:1px solid var(--glass-border); box-shadow:0 20px 60px rgba(12,18,30,0.12); transform:translateY(10px); opacity:0; transition:all 220ms var(--trans-ease); }
+    .modal.open{ transform:translateY(0); opacity:1; }
+    .modal h3{ margin:0 0 8px 0; font-size:1.05rem; color:var(--text) }
+    .modal p{ margin:0 0 12px 0; color:var(--muted); font-size:0.92rem; }
+
+    .field{ display:flex; flex-direction:column; gap:6px; margin-bottom:12px; }
+    .field label{ font-size:0.85rem; color:var(--muted); }
+    .field input, .field select, .field textarea{
+      padding:10px 12px; border-radius:8px; border:1px solid var(--glass-border); background:transparent; color:var(--text);
+      outline:none;
+    }
+
+    .btn-primary{
+      background:var(--btn-bg); color:white; padding:10px 14px; border-radius:10px; border:none; cursor:pointer; font-weight:600;
+      transition:transform 140ms var(--trans-ease);
+    }
+    .btn-primary:hover{ transform:translateY(-3px) }
+
+    .btn-ghost{ background:transparent; border:1px solid var(--glass-border); padding:8px 12px; border-radius:10px; cursor:pointer; color:var(--muted) }
+
+    .toggle {
+        display: inline-flex;
+        gap: 8px;
+        align-items: center;
+        padding: 4px;
+        border-radius: 999px;
+        background: var(--panel);
+        border: 2px solid var(--glass-border);
+        box-shadow: inset 0 2px 4px rgba(0,0,0,0.05);
+        position: relative;
+        transition: all 0.3s ease;
+    }
+
+    .toggle:hover {
+        transform: translateY(-2px);
+        box-shadow: inset 0 2px 4px rgba(0,0,0,0.05), 
+                    0 4px 12px rgba(5, 99, 255, 0.1);
+    }
+
+    .theme-switch {
+        width: 50px;
+        height: 28px;
+        background: #e2e8f0;
+        border-radius: 999px;
+        position: relative;
+        cursor: pointer;
+        padding: 2px;
+        transition: background 0.3s ease;
+    }
+
+    [data-theme="dark"] .theme-switch {
+        background: #1e293b;
+    }
+
+    .theme-knob {
+        width: 24px;
+        height: 24px;
+        background: linear-gradient(145deg, #ffffff, #f5f5f5);
+        border-radius: 50%;
+        box-shadow: 0 2px 4px rgba(0,0,0,0.1),
+                    0 0 0 2px rgba(0,0,0,0.03);
+        position: relative;
+        transform: translateX(0);
+        transition: all 0.3s cubic-bezier(0.4, 0.0, 0.2, 1);
+    }
+
+    .theme-knob::before {
+        content: '☀';
+        position: absolute;
+        font-size: 12px;
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+        transition: opacity 0.3s ease;
+    }
+
+    [data-theme="dark"] .theme-knob::before {
+        content: '🌙';
+    }
+
+    .theme-on .theme-knob {
+        transform: translateX(22px);
+        background: linear-gradient(145deg, #2d3748, #1a202c);
+        box-shadow: 0 2px 4px rgba(0,0,0,0.2),
+                    0 0 0 2px rgba(255,255,255,0.1);
+    }
+
+    .theme-switch::after {
+        content: '';
+        position: absolute;
+        top: -8px;
+        left: -8px;
+        right: -8px;
+        bottom: -8px;
+        border-radius: 999px;
+        background: var(--accent);
+        opacity: 0;
+        transform: scale(0.8);
+        transition: all 0.3s ease;
+        z-index: -1;
+    }
+
+    .theme-switch:active::after {
+        opacity: 0.1;
+        transform: scale(1);
+    }
+
+    .settings-form {
+      background: rgba(0,0,0,0.02);
+      padding: 12px;
+      border-radius: 8px;
+      margin-top: 12px;
+    }
+
+    .logs-controls {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .logs-controls select,
+    .logs-controls input {
+      padding: 6px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--glass-border);
+      background: var(--panel);
+      color: var(--text);
+    }
+
+    #logs-table {
+      border-collapse: collapse;
+    }
+
+    #logs-table th,
+    #logs-table td {
+      padding: 8px;
+      text-align: left;
+      border-bottom: 1px solid var(--glass-border);
+    }
+
+    #logs-table th {
+      background: rgba(0,0,0,0.02);
+      font-weight: 600;
+      position: sticky;
+      top: 0;
+    }
+
+    #logs-table tr:hover {
+      background: rgba(0,0,0,0.02);
+    }
+  </style>
+</head>
+<body data-theme="light">
+  <div class="dashboard" role="main" aria-label="ESP32 Sensor Dashboard">
+    <div class="dash-head">
+      <div class="brand">
+        <div class="logo" aria-hidden="false">
+          <img src="{{ url_for('static', filename='logo.png') }}" alt="NIRA logo" class="logo-img" onerror="this.style.display='none'; this.nextElementSibling.style.display='block';">
+          <div class="logo-fallback" aria-hidden="true">NIRA</div>
+        </div>
+
+        <div style="min-width:0">
+          <h1>NIRA — Live</h1>
+          <p>Residential pipe leak monitoring • ESP32</p>
+        </div>
+      </div>
+
+      <div class="status-row" aria-hidden="false">
+        <div class="status-pill" id="conn-pill" title="Connection status">
+          <span class="status-dot" id="status-dot" aria-hidden="true"></span>
+          <span id="conn-text" style="font-weight:600; color:var(--text); margin-left:6px;">Connecting…</span>
+        </div>
+
+        <div class="control-row">
+          <button class="small-btn" id="btn-add">Add Device</button>
+          <button class="small-btn" id="btn-settings">Settings</button>
+          <button class="small-btn" id="btn-logs">View Logs</button>
+
+          <div style="width:10px"></div>
+
+          <div class="toggle" title="Theme">
+            <div id="themeToggle" class="theme-switch" role="button" aria-label="Toggle theme">
+              <div class="theme-knob"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="grid" aria-live="polite">
+      <div class="sensor-card" role="region" aria-label="Temperature">
+        <div class="sensor-icon">T</div>
+        <div class="sensor-meta">
+          <div class="label">Temperature</div>
+          <div id="temperature" class="sensor-value">Loading...</div>
+          <div class="sensor-small">Ambient sensor</div>
+        </div>
+      </div>
+
+      <div class="sensor-card" role="region" aria-label="Pressure">
+        <div class="sensor-icon">P</div>
+        <div class="sensor-meta">
+          <div class="label">Pressure</div>
+          <div id="pressure" class="sensor-value">Loading...</div>
+          <div class="sensor-small">Pipe pressure reading</div>
+        </div>
+      </div>
+
+      <div class="sensor-card" role="region" aria-label="Water Flow">
+        <div class="sensor-icon">💧</div>
+        <div class="sensor-meta">
+          <div class="label">Water Flow</div>
+          <div id="flow" class="sensor-value">Loading...</div>
+          <div class="sensor-small">Measured in L/min</div>
+        </div>
+      </div>
+
+      <div class="sensor-card" role="region" aria-label="Moisture">
+        <div class="sensor-icon">💧</div>
+        <div class="sensor-meta">
+          <div class="label">Moisture Status</div>
+          <div id="moisture" class="sensor-value">Loading...</div>
+          <div class="sensor-small">External drip detection</div>
+        </div>
+      </div>
+
+      <div class="sensor-card" role="region" aria-label="Sound Detection" style="grid-column: 1 / -1;">
+        <div class="sensor-icon">🔊</div>
+        <div class="sensor-meta">
+          <div class="label">Sound Detection</div>
+          <div id="sound" class="sensor-value">Loading...</div>
+          <div class="sensor-small">Acoustic leak detection</div>
+        </div>
+      </div>
+
+      <div class="sensor-card" role="region" aria-label="Leak Prediction" style="grid-column: 1 / -1;">
+        <div class="sensor-icon" style="background: linear-gradient(135deg, #ff6b6b, #ff8787);">🔍</div>
+        <div class="sensor-meta">
+          <div class="label">Leak Prediction</div>
+          <div id="leak-probability" class="sensor-value">Analyzing...</div>
+          <div class="sensor-small">ML-based probability assessment</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="charts">
+      <div class="chart-card chart--big">
+        <div class="chart-head">
+          <div>
+            <div class="chart-title">Temperature History</div>
+            <div class="chart-sub">Live & historical readings</div>
+          </div>
+        </div>
+        <div id="temperatureChart" style="flex:1; min-height:280px;"></div>
+      </div>
+
+      <div class="chart-card">
+        <div class="chart-head">
+          <div>
+            <div class="chart-title">Pressure</div>
+            <div class="chart-sub">kPa / time</div>
+          </div>
+        </div>
+        <div id="pressureChart" style="flex:1; min-height:240px;"></div>
+      </div>
+
+      <div class="chart-card">
+        <div class="chart-head">
+          <div>
+            <div class="chart-title">Water Flow</div>
+            <div class="chart-sub">L/min</div>
+          </div>
+        </div>
+        <div id="flowChart" style="flex:1; min-height:240px;"></div>
+      </div>
+
+      <div class="chart-card chart--big">
+        <div class="chart-head">
+          <div>
+            <div class="chart-title">Leak Risk Analysis</div>
+            <div class="chart-sub">Real-time prediction</div>
+          </div>
+        </div>
+        <div id="leakPredictionChart" style="flex:1; min-height:280px;"></div>
+      </div>
+    </div>
+
+    <div class="footer">
+      <div>Device: <strong id="deviceLabel" style="color:var(--text); margin-left:6px;">SMW-0001</strong></div>
+      <div style="margin-left:14px;">Last update: <span id="lastUpdate" style="color:var(--muted); margin-left:6px;">—</span></div>
+    </div>
+  </div>
+
+  <!-- Update Modals -->
+  <div class="modal-backdrop" id="modal-backdrop">
+    <div class="modal" id="modal">
+      <h3 id="modal-title">Device Settings</h3>
+      <p id="modal-desc">Configure device settings and preferences</p>
+
+      <div class="settings-form">
+        <div class="field">
+          <label for="deviceIdInput">Device Name</label>
+          <input id="deviceIdInput" placeholder="e.g. SMW-0001" />
+        </div>
+
+        <div class="field">
+          <label for="themeSelect">Theme</label>
+          <select id="themeSelect">
+            <option value="light">Light Mode</option>
+            <option value="dark">Dark Mode</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="updateInterval">Update Interval</label>
+          <select id="updateInterval">
+            <option value="1">1 second</option>
+            <option value="5">5 seconds</option>
+            <option value="10">10 seconds</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label>
+            <input type="checkbox" id="notificationsEnabled" />
+            Enable Alert Notifications
+          </label>
+        </div>
+      </div>
+
+      <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:12px;">
+        <button class="btn-ghost" id="modal-cancel">Cancel</button>
+        <button class="btn-primary" id="modal-save">Save Changes</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="logs-modal-backdrop">
+    <div class="modal" id="logs-modal" style="width: 90%; max-width: 800px;">
+      <h3>Sensor Logs</h3>
+      <div class="logs-controls" style="margin-bottom: 12px;">
+        <select id="logFilter" style="margin-right: 10px;">
+          <option value="all">All Events</option>
+          <option value="alerts">Alerts Only</option>
+          <option value="leaks">Potential Leaks</option>
+        </select>
+        <input type="date" id="logDate" style="margin-right: 10px;" />
+        <button class="btn-ghost" onclick="exportLogs()">Export CSV</button>
+      </div>
+      <div class="logs-container" style="max-height: 400px; overflow-y: auto;">
+        <table id="logs-table" style="width: 100%;">
+          <thead>
+            <tr>
+              <th>Time</th>
+              <th>Temperature</th>
+              <th>Pressure</th>
+              <th>Flow</th>
+              <th>Moisture</th>
+              <th>Sound</th>
+              <th>Risk</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <div class="logs-footer" style="margin-top: 12px; display: flex; justify-content: space-between;">
+        <div>
+          Showing <span id="logCount">0</span> entries
+        </div>
+        <button class="btn-ghost" onclick="closeLogsModal()">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let ws = null;
+    let reconnectAttempts = 0;
+    const maxReconnectAttempts = 5;
+
+    function connectWebSocket() {
+        try {
+            ws = new WebSocket('ws://localhost:8765');
+
+            ws.onmessage = function(event) {
+                reconnectAttempts = 0;
+                const data = JSON.parse(event.data);
+                console.log('Received WebSocket data:', data);
+
+                if (data.current) {
+                    document.getElementById('temperature').textContent =
+                        data.current.temperature + (data.current.temperature !== 'N/A' ? ' °C' : '');
+                    document.getElementById('pressure').textContent =
+                        data.current.pressure + (data.current.pressure !== 'N/A' ? ' hPa' : '');
+                    document.getElementById('flow').textContent =
+                        data.current.flow + ' L/min';
+                    document.getElementById('moisture').textContent =
+                        data.current.moisture || 'N/A';
+                    document.getElementById('sound').textContent =
+                        data.current.sound || 'N/A';
+
+                    document.getElementById('leak-probability').textContent = 
+                        `Probability: ${data.current.leak_probability}`;
+
+                    if (data.current.timestamp) {
+                      const tEl = document.getElementById('lastUpdate');
+                      tEl.textContent = new Date(data.current.timestamp).toLocaleString();
+                    }
+
+                    if (data.historical) {
+                        updateCharts(data);
+                    }
+                }
+            };
+
+            ws.onclose = function() {
+                console.log('WebSocket connection closed');
+                if (reconnectAttempts < maxReconnectAttempts) {
+                    reconnectAttempts++;
+                    console.log(`Attempting to reconnect (${reconnectAttempts}/${maxReconnectAttempts})...`);
+                    setTimeout(connectWebSocket, 1000);
+                }
+            };
+
+            ws.onerror = function(err) {
+                console.error('WebSocket error:', err);
+            };
+        } catch (err) {
+            console.error('WebSocket connection error:', err);
+        }
+    }
+
+    connectWebSocket();
+
+    function updateCharts(data) {
+        try {
+            const updateConfig = {
+                transition: {
+                    duration: 500,
+                    easing: 'cubic-in-out'
+                },
+                frame: {
+                    duration: 500
+                }
+            };
+
+            Plotly.update('temperatureChart', {
+                x: [data.historical.timestamps],
+                y: [data.historical.temperature]
+            }, {}, undefined, updateConfig);
+
+            Plotly.update('pressureChart', {
+                x: [data.historical.timestamps],
+                y: [data.historical.pressure]
+            }, {}, undefined, updateConfig);
+
+            Plotly.update('flowChart', {
+                x: [data.historical.timestamps],
+                y: [data.historical.flow]
+            }, {}, undefined, updateConfig);
+
+            if (data.historical.leak_predictions) {
+                Plotly.update('leakPredictionChart', {
+                    x: [data.historical.leak_predictions.timestamps],
+                    y: [data.historical.leak_predictions.probabilities]
+                }, {}, undefined, updateConfig);
+            }
+        } catch (error) {
+            console.error('Chart update error:', error);
+        }
+    }
+
+    function initializeCharts() {
+        const layout = {
+            margin: { t: 20, r: 20, l: 40, b: 30 },
+            paper_bgcolor: 'rgba(0,0,0,0)',
+            plot_bgcolor: 'rgba(0,0,0,0)',
+            showlegend: false,
+            xaxis: {
+                showgrid: false,
+                zeroline: false
+            },
+            yaxis: {
+                showgrid: true,
+                gridcolor: 'rgba(0,0,0,0.05)',
+                zeroline: false
+            }
+        };
+
+        Plotly.newPlot('temperatureChart', [{
+            type: 'scatter',
+            name: 'Temperature',
+            line: {
+                color: '#0563ff',
+                width: 2
+            }
+        }], {
+            ...layout,
+            height: 280,
+            yaxis: { title: '°C' }
+        });
+
+        Plotly.newPlot('pressureChart', [{
+            type: 'scatter',
+            name: 'Pressure',
+            line: {
+                color: '#00bfa6',
+                width: 2
+            }
+        }], {
+            ...layout,
+            height: 240,
+            margin: { t: 10, r: 20, l: 40, b: 20 },
+            yaxis: { title: 'hPa' }
+        });
+
+        Plotly.newPlot('flowChart', [{
+            type: 'scatter',
+            name: 'Flow',
+            line: {
+                color: '#9B5CFF',
+                width: 2
+            }
+        }], {
+            ...layout,
+            height: 240,
+            margin: { t: 10, r: 20, l: 40, b: 20 },
+            yaxis: { title: 'L/min' }
+        });
+
+        Plotly.newPlot('leakPredictionChart', [{
+            type: 'scatter',
+            name: 'Risk',
+            line: {
+                color: '#ff6b6b',
+                width: 2
+            },
+            fill: 'tozeroy'
+        }], {
+            ...layout,
+            height: 280,
+            yaxis: {
+                title: 'Probability',
+                range: [0, 1],
+                tickformat: '.0%'
+            }
+        });
+    }
+
+    initializeCharts();
+  </script>
+
+  <script>
+    (function(){
+      const body = document.body;
+      const themeToggle = document.getElementById('themeToggle');
+      const statusDot = document.getElementById('status-dot');
+      const connText = document.getElementById('conn-text');
+      const connPill = document.getElementById('conn-pill');
+      const lastUpdateEl = document.getElementById('lastUpdate');
+      const deviceLabel = document.getElementById('deviceLabel');
+
+      const modalBackdrop = document.getElementById('modal-backdrop');
+      const modal = document.getElementById('modal');
+      const modalTitle = document.getElementById('modal-title');
+      const modalDesc = document.getElementById('modal-desc');
+      const deviceIdInput = document.getElementById('deviceIdInput');
+      const btnAdd = document.getElementById('btn-add');
+      const btnSettings = document.getElementById('btn-settings');
+      const btnLogs = document.getElementById('btn-logs');
+      const modalCancel = document.getElementById('modal-cancel');
+      const modalSave = document.getElementById('modal-save');
+      const themeSelect = document.getElementById('themeSelect');
+      const updateInterval = document.getElementById('updateInterval');
+      const notificationsEnabled = document.getElementById('notificationsEnabled');
+
+      const savedTheme = localStorage.getItem('smw_theme') || 'light';
+      body.setAttribute('data-theme', savedTheme);
+      if(savedTheme === 'dark') themeToggle.classList.add('theme-on');
+
+      const savedDevice = localStorage.getItem('smw_device') || 'SMW-0001';
+      deviceLabel.textContent = savedDevice;
+
+      themeToggle.addEventListener('click', () => {
+        const current = body.getAttribute('data-theme');
+        const next = current === 'light' ? 'dark' : 'light';
+        body.setAttribute('data-theme', next);
+        themeToggle.classList.toggle('theme-on', next === 'dark');
+        localStorage.setItem('smw_theme', next);
+      });
+
+      // Enhanced button handlers
+      btnAdd.addEventListener('click', () => {
+        modalTitle.textContent = 'Add / Rename Device';
+        modalDesc.textContent = 'Set a friendly device name or ID for this unit';
+        document.querySelector('.settings-form').style.display = 'none';
+        deviceIdInput.parentElement.style.display = 'block';
+        deviceIdInput.value = deviceLabel.textContent || '';
+        openModal();
+      });
+
+      btnSettings.addEventListener('click', () => {
+        modalTitle.textContent = 'Settings';
+        modalDesc.textContent = 'Configure dashboard preferences';
+        document.querySelector('.settings-form').style.display = 'block';
+        
+        // Load current settings
+        themeSelect.value = localStorage.getItem('smw_theme') || 'light';
+        updateInterval.value = localStorage.getItem('smw_update_interval') || '1';
+        notificationsEnabled.checked = localStorage.getItem('smw_notifications') === 'true';
+        
+        openModal();
+      });
+
+      btnLogs.addEventListener('click', async () => {
+        try {
+            const response = await fetch('/logs');
+            const data = await response.json();
+            
+            const tbody = document.querySelector('#logs-table tbody');
+            const rows = data.logs.reverse().map(log => `
+              <tr>
+                <td>${new Date(log.timestamp).toLocaleString()}</td>
+                <td>${log.temperature || 'N/A'} °C</td>
+                <td>${log.pressure || 'N/A'} hPa</td>
+                <td>${log.flow || '0.00'} L/min</td>
+                <td>${log.moisture || 'N/A'}</td>
+                <td>${log.sound || 'No'}</td>
+                <td>${log.leak_probability || '0%'}</td>
+              </tr>
+            `).join('');
+            
+            tbody.innerHTML = rows;
+            document.getElementById('logCount').textContent = data.logs.length;
+            document.getElementById('logDate').valueAsDate = new Date();
+            
+            openLogsModal();
+        } catch (err) {
+            console.error('Error loading logs:', err);
+        }
+      });
+
+      modalCancel.addEventListener('click', closeModal);
+      modalBackdrop.addEventListener('click', (e) => {
+        if (e.target === modalBackdrop) closeModal();
+      });
+
+      modalSave.addEventListener('click', () => {
+        if (modalTitle.textContent.includes('Device')) {
+          const val = deviceIdInput.value.trim();
+          if (val) {
+            deviceLabel.textContent = val;
+            localStorage.setItem('smw_device', val);
+          }
+        } else {
+          // Save settings
+          localStorage.setItem('smw_theme', themeSelect.value);
+          localStorage.setItem('smw_update_interval', updateInterval.value);
+          localStorage.setItem('smw_notifications', notificationsEnabled.checked);
+          
+          // Apply settings
+          body.setAttribute('data-theme', themeSelect.value);
+          if(themeSelect.value === 'dark') {
+            themeToggle.classList.add('theme-on');
+          } else {
+            themeToggle.classList.remove('theme-on');
+          }
+        }
+        closeModal();
+      });
+
+      function openModal(){
+        modalBackdrop.style.display = 'flex';
+        setTimeout(()=> modal.classList.add('open'), 10);
+        deviceIdInput.focus();
+      }
+      function closeModal(){
+        modal.classList.remove('open');
+        setTimeout(()=> modalBackdrop.style.display = 'none', 220);
+      }
+
+      function openLogsModal() {
+        document.getElementById('logs-modal').style.display = 'block';
+      }
+
+      function closeLogsModal() {
+        document.getElementById('logs-modal').style.display = 'none';
+      }
+
+      function updateConnectionUI(){
+        try {
+          if (typeof ws === 'undefined' || ws === null) {
+            statusDot.style.background = getComputedStyle(document.documentElement).getPropertyValue('--dot-offline');
+            connText.textContent = 'Disconnected';
+            return;
+          }
+          switch (ws.readyState) {
+            case 0:
+              statusDot.style.background = '#F59E0B';
+              connText.textContent = 'Connecting…';
+              break;
+            case 1:
+              statusDot.style.background = getComputedStyle(document.documentElement).getPropertyValue('--dot-online');
+              connText.textContent = 'Online';
+              break;
+            case 2:
+              statusDot.style.background = '#F97316';
+              connText.textContent = 'Closing…';
+              break;
+            case 3:
+              statusDot.style.background = getComputedStyle(document.documentElement).getPropertyValue('--dot-offline');
+              connText.textContent = 'Disconnected';
+              break;
+            default:
+              statusDot.style.background = getComputedStyle(document.documentElement).getPropertyValue('--dot-offline');
+              connText.textContent = 'Unknown';
+          }
+        } catch(e) {
+        }
+      }
+
+      setInterval(updateConnectionUI, 800);
+
+      const lastObserver = new MutationObserver(() => {
+        lastUpdateEl.style.transition = 'transform 220ms var(--trans-ease), opacity 220ms var(--trans-ease)';
+        lastUpdateEl.style.transform = 'translateY(-4px)';
+        lastUpdateEl.style.opacity = '0.85';
+        setTimeout(()=> { lastUpdateEl.style.transform = ''; lastUpdateEl.style.opacity = '1'; }, 300);
+      });
+      lastObserver.observe(lastUpdateEl, { childList: true, subtree:true, characterData:true });
+
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') closeModal();
+      });
+
+      deviceLabel.style.cursor = 'pointer';
+      deviceLabel.addEventListener('click', () => btnAdd.click());
+
+    })();
+  </script>
+</body>
+</html>
